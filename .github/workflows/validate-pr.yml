@@ -1,0 +1,119 @@
+name: Reusable PR standards
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  validate:
+    name: validate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate pull request description
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+          PR_DRAFT: ${{ github.event.pull_request.draft }}
+        shell: bash
+        run: |
+          node <<'NODE'
+          const body = process.env.PR_BODY || '';
+          const isDraft = process.env.PR_DRAFT === 'true';
+          const requiredSections = [
+            'Summary',
+            'Scope',
+            'Visual evidence',
+            'Validation',
+            'Risk and rollback',
+            'Context',
+            'Ready-to-merge checklist',
+          ];
+
+          const sections = new Map();
+          let current = null;
+          for (const line of body.split(/\r?\n/)) {
+            const heading = line.match(/^##\s+(.+?)\s*$/);
+            if (heading) {
+              current = heading[1].trim();
+              sections.set(current.toLowerCase(), []);
+            } else if (current) {
+              sections.get(current.toLowerCase()).push(line);
+            }
+          }
+
+          const errors = [];
+          const get = (name) => (sections.get(name.toLowerCase()) || []).join('\n');
+          const withoutComments = (value) => value.replace(/<!--[\s\S]*?-->/g, '').trim();
+          const hasNAReason = (value) => /\bN\/A\s*[—–:-]\s*\S.{5,}/i.test(value);
+          const unchecked = (value) => value.match(/^\s*[-*]\s+\[\s\]/gim) || [];
+          const checked = (value) => value.match(/^\s*[-*]\s+\[[xX]\]/gim) || [];
+
+          for (const section of requiredSections) {
+            if (!sections.has(section.toLowerCase())) errors.push(`Missing required section: ## ${section}`);
+          }
+
+          const summary = withoutComments(get('Summary'));
+          if (summary.replace(/^\s*[-*]\s*$/gm, '').trim().length < 20) {
+            errors.push('Summary must explain what changed and why.');
+          }
+
+          const scope = withoutComments(get('Scope'));
+          const included = scope.match(/^\s*[-*][ \t]+Included:[ \t]*(.+)$/im)?.[1]?.trim();
+          const excluded = scope.match(/^\s*[-*][ \t]+Not included:[ \t]*(.+)$/im)?.[1]?.trim();
+          if (!included) errors.push('Scope must complete the "Included" line.');
+          if (!excluded) errors.push('Scope must complete the "Not included" line, using N/A with a reason when needed.');
+
+          const visual = withoutComments(get('Visual evidence'));
+          const hasVisualLink = /https?:\/\/\S+|!\[[^\]]*\]\([^\s)]+\)|<img\b/i.test(visual);
+          if (!hasVisualLink && !hasNAReason(visual)) {
+            errors.push('Visual evidence must include a screenshot, recording, or preview URL, or "N/A — reason".');
+          }
+
+          const validation = withoutComments(get('Validation'));
+          if (unchecked(validation).length) errors.push('Validation contains unchecked items. Check them or replace inapplicable items with checked N/A explanations.');
+          if (checked(validation).length < 1) errors.push('Validation must include at least one completed check.');
+          const commandBlock = validation.match(/```(?:\w+)?\s*\n([\s\S]*?)```/);
+          const commandsNA = /Commands run:[ \t]*N\/A[ \t]*[—–:-][ \t]*\S.{5,}/i.test(validation);
+          if ((!commandBlock || !commandBlock[1].trim()) && !commandsNA) {
+            errors.push('Validation must list exact commands in the code block or state "Commands run: N/A — reason".');
+          }
+
+          const risk = withoutComments(get('Risk and rollback'));
+          if (!/^\s*[-*][ \t]+Risk:[ \t]*(low|medium|high)[ \t]*$/im.test(risk)) {
+            errors.push('Risk must be exactly low, medium, or high.');
+          }
+          if (!/^\s*[-*][ \t]+Likely regression areas:[ \t]*\S.+$/im.test(risk)) {
+            errors.push('Risk and rollback must identify likely regression areas.');
+          }
+          if (!/^\s*[-*][ \t]+Rollback plan:[ \t]*\S.+$/im.test(risk)) {
+            errors.push('Risk and rollback must include a rollback plan.');
+          }
+
+          const context = withoutComments(get('Context'));
+          const contextValues = context
+            .split(/\r?\n/)
+            .map((line) => line.replace(/^\s*[-*]\s+(Related issue|Design or technical reference|Important decisions or tradeoffs):\s*/i, '').trim())
+            .filter(Boolean);
+          if (!contextValues.length && !hasNAReason(context)) {
+            errors.push('Context must include a durable reference or "N/A — reason".');
+          }
+
+          const ready = withoutComments(get('Ready-to-merge checklist'));
+          if (unchecked(ready).length) errors.push('Ready-to-merge checklist contains unchecked items.');
+          if (checked(ready).length < 5) errors.push('Ready-to-merge checklist must contain all five completed items.');
+
+          if (errors.length) {
+            const level = isDraft ? 'warning' : 'error';
+            for (const error of errors) console.log(`::${level}::${error}`);
+            if (isDraft) {
+              console.log('Draft PR: standards are advisory until the PR is marked ready for review.');
+            } else {
+              console.error(`PR standards failed with ${errors.length} issue(s).`);
+              process.exit(1);
+            }
+          } else {
+            console.log('PR description meets all required standards.');
+          }
+          NODE

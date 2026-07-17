@@ -13,7 +13,7 @@
 
 ## Visual evidence
 
-<!-- Required for visible UI changes. Use matched viewport, DPR, theme, scroll position, and animation state. Delete this section when it does not apply. -->
+<!-- Required for visible UI changes. Use matched viewport, DPR, theme, scroll position, and animation state. Otherwise write "N/A — reason". -->
 
 | Before | After |
 | --- | --- |
@@ -25,7 +25,7 @@ Preview:
 
 ## Validation
 
-<!-- List exact commands and manual checks. Replace these examples with checks relevant to the project. -->
+<!-- List exact commands and manual checks. Check every item before review; for anything inapplicable, replace its text with "N/A — reason" and check it. -->
 
 - [ ] Build passes
 - [ ] Automated tests and linters pass
@@ -47,7 +47,7 @@ Commands run:
 
 ## Context
 
-<!-- Link durable context when available. Use "Closes #123" to close an issue automatically after merge. -->
+<!-- Link durable context when available. Use "Closes #123" to close an issue automatically after merge. If there is no external context, write "N/A — reason". -->
 
 - Related issue:
 - Design or technical reference:
@@ -59,4 +59,4 @@ Commands run:
 - [ ] Documentation and configuration are updated where needed
 - [ ] The branch is current with the base branch
 - [ ] Required checks pass and review conversations are resolved
-- [ ] The PR is merged before any production deployment
+- [ ] No production deployment will occur before this PR is merged
